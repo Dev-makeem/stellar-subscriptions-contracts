@@ -25,7 +25,19 @@ pub const PERSISTENT_LIFETIME_THRESHOLD: u32 = PERSISTENT_BUMP_AMOUNT - DAY_IN_L
 
 #[cfg(test)]
 mod tests {
-    use super::DAY_IN_LEDGERS;
+    use super::*;
+
+    #[test]
+    fn instance_bump_is_30_days_for_every_contract() {
+        assert_eq!(INSTANCE_BUMP_AMOUNT, 30 * DAY_IN_LEDGERS);
+        assert_eq!(INSTANCE_LIFETIME_THRESHOLD, 29 * DAY_IN_LEDGERS);
+    }
+
+    #[test]
+    fn persistent_bump_is_30_days() {
+        assert_eq!(PERSISTENT_BUMP_AMOUNT, 30 * DAY_IN_LEDGERS);
+        assert_eq!(PERSISTENT_LIFETIME_THRESHOLD, 29 * DAY_IN_LEDGERS);
+    }
 
     #[test]
     fn day_is_17280_ledgers() {

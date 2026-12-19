@@ -2,11 +2,10 @@ use soroban_sdk::{contracttype, Address, Env, Vec};
 
 use crate::{errors::Error, types::Plan};
 
-use common::{DAY_IN_LEDGERS, PERSISTENT_BUMP_AMOUNT, PERSISTENT_LIFETIME_THRESHOLD};
-
-/// Intentional difference: still 7 days here, unlike the 30 days in `common`.
-const INSTANCE_BUMP_AMOUNT: u32 = 7 * DAY_IN_LEDGERS;
-const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+use common::{
+    INSTANCE_BUMP_AMOUNT, INSTANCE_LIFETIME_THRESHOLD, PERSISTENT_BUMP_AMOUNT,
+    PERSISTENT_LIFETIME_THRESHOLD,
+};
 
 #[contracttype]
 #[derive(Clone)]
