@@ -45,3 +45,32 @@ fn merchant_ended_subscription_is_not_in_get_active_subscriptions() {
     assert!(!active.contains(ended));
     assert!(active.contains(kept));
 }
+
+#[test]
+fn merchant_end_removes_subscription_from_plan_index() {
+    let (s, index) = linked();
+    let plan = s.create_plan();
+    let ended = s.subscribe_to_plan(&plan);
+    let kept = s.subscribe_to_plan(&plan);
+
+    assert_eq!(s.client.count_by_plan(&plan), 2);
+    assert!(s.client.get_by_plan(&plan).contains(ended));
+
+    s.client.merchant_end(&s.merchant, &ended);
+
+    // Registry mirroring still happens.
+    assert_eq!(
+        index.get_subscription_record(&ended).status,
+        STATUS_MERCHANT_ENDED
+    );
+
+    // ...but the plan index no longer lists the ended subscription.
+    let by_plan = s.client.get_by_plan(&plan);
+    assert!(!by_plan.contains(ended));
+    assert!(by_plan.contains(kept));
+    assert_eq!(s.client.count_by_plan(&plan), 1);
+
+    let page = s.client.get_by_plan_page(&plan, &0, &10);
+    assert!(!page.contains(ended));
+    assert!(page.contains(kept));
+}

@@ -28,6 +28,11 @@ pub const MAX_BATCH: u32 = 20;
 /// call, so a large history cannot exceed the transaction budget.
 pub const MAX_LIST_SIZE: u32 = 200;
 
+/// Largest `limit` any paginated view accepts. A larger `limit` is rejected
+/// with `PageTooLarge` rather than clamped, so a caller never silently
+/// receives fewer entries than it asked for.
+pub const MAX_PAGE_SIZE: u32 = 200;
+
 #[contract]
 pub struct SubscriptionContract;
 
@@ -373,6 +378,11 @@ impl SubscriptionContract {
         // its index archived out from under it.
         storage::touch_index(&env, &DataKey::BySubscriber(sub.subscriber.clone()));
         storage::touch_index(&env, &DataKey::ByMerchant(sub.merchant.clone()));
+        // Drop the id from the plan index once the subscription is final, so
+        // the plan views only list Active and Paused subscriptions.
+        if sub.status == SubStatus::Exhausted {
+            Self::remove_from_plan_index(&env, &sub);
+        }
 
         // Every check has passed. If the token refuses the transfer, the
         // error return rolls back the write above, so a failed pull never
@@ -475,9 +485,7 @@ impl SubscriptionContract {
         // return a cancelled subscription. Best-effort: the status write above
         // already enforces REVOCATION, so a stale index entry can never allow
         // a charge.
-        if sub.plan_id != 0 {
-            storage::remove_index_value(&env, &DataKey::ByPlan(sub.plan_id), sub.id);
-        }
+        Self::remove_from_plan_index(&env, &sub);
 
         // Cancellation must succeed even if the token or the registry refuses
         // the follow-up; each outcome is reported in the event instead.
@@ -642,6 +650,9 @@ impl SubscriptionContract {
 
         sub.status = SubStatus::MerchantEnded;
         storage::write_sub(&env, &sub);
+        // Drop the id from the plan index so the plan views only list Active
+        // and Paused subscriptions.
+        Self::remove_from_plan_index(&env, &sub);
 
         // Ending must succeed even if the registry refuses the follow-up
         // update; that outcome is reporting-only and never blocks it.
@@ -807,7 +818,8 @@ impl SubscriptionContract {
 
     /// Page of a subscriber's subscriptions, oldest first.
     ///
-    /// A `limit` of 0 returns an empty vector.
+    /// A `limit` of 0 returns an empty vector. A `limit` above
+    /// [`MAX_PAGE_SIZE`] fails with `PageTooLarge`.
     pub fn get_by_subscriber_page(
         env: Env,
         subscriber: Address,
@@ -819,7 +831,8 @@ impl SubscriptionContract {
 
     /// Page of a merchant's subscriptions, oldest first.
     ///
-    /// A `limit` of 0 returns an empty vector.
+    /// A `limit` of 0 returns an empty vector. A `limit` above
+    /// [`MAX_PAGE_SIZE`] fails with `PageTooLarge`.
     pub fn get_by_merchant_page(
         env: Env,
         merchant: Address,
@@ -829,8 +842,10 @@ impl SubscriptionContract {
         Self::load_indexed_page(&env, &DataKey::ByMerchant(merchant), offset, limit)
     }
 
-    /// Every subscription created against a plan, oldest first. Ad-hoc
-    /// subscriptions (`plan_id` 0) are never indexed, so 0 returns empty.
+    /// Every non-final subscription created against a plan, oldest first.
+    /// Ad-hoc subscriptions (`plan_id` 0) are never indexed, so 0 returns
+    /// empty. Cancelled, Exhausted and MerchantEnded subscriptions are
+    /// removed from the plan index and are not listed.
     pub fn get_by_plan(env: Env, plan_id: u64) -> Result<Vec<Subscription>, Error> {
         if plan_id == 0 {
             return Ok(Vec::new(&env));
@@ -838,21 +853,25 @@ impl SubscriptionContract {
         Self::load_indexed(&env, &DataKey::ByPlan(plan_id))
     }
 
-    /// One page of a plan's subscriptions, oldest first. `start` is the
-    /// number of entries to skip; `limit` caps the page size.
+    /// One page of a plan's non-final subscriptions, oldest first. `offset`
+    /// is the number of entries to skip; `limit` caps the page size. A
+    /// `limit` of 0 returns an empty vector; a `limit` above
+    /// [`MAX_PAGE_SIZE`] fails with `PageTooLarge`.
     pub fn get_by_plan_page(
         env: Env,
         plan_id: u64,
-        start: u32,
+        offset: u32,
         limit: u32,
     ) -> Result<Vec<Subscription>, Error> {
         if plan_id == 0 {
             return Ok(Vec::new(&env));
         }
-        Self::load_indexed_page(&env, &DataKey::ByPlan(plan_id), start, limit)
+        Self::load_indexed_page(&env, &DataKey::ByPlan(plan_id), offset, limit)
     }
 
-    /// Number of subscriptions created against a plan. 0 for ad-hoc.
+    /// Number of non-final subscriptions created against a plan. 0 for
+    /// ad-hoc. Cancelled, Exhausted and MerchantEnded subscriptions are not
+    /// counted.
     pub fn count_by_plan(env: Env, plan_id: u64) -> Result<u32, Error> {
         if plan_id == 0 {
             return Ok(0);
@@ -943,22 +962,35 @@ impl SubscriptionContract {
         Ok(out)
     }
 
+    /// Drop `sub.id` from its plan index, if it has one. Best-effort: the
+    /// status write already enforces REVOCATION, so a stale index entry can
+    /// never allow a charge.
+    fn remove_from_plan_index(env: &Env, sub: &Subscription) {
+        if sub.plan_id != 0 {
+            storage::remove_index_value(env, &DataKey::ByPlan(sub.plan_id), sub.id);
+        }
+    }
+
     /// Paginated variant of `load_indexed`. A `limit` of 0 returns an empty
-    /// vector, consistently across every paginated view.
+    /// vector, consistently across every paginated view. A `limit` above
+    /// [`MAX_PAGE_SIZE`] fails with `PageTooLarge`.
     fn load_indexed_page(
         env: &Env,
         key: &DataKey,
-        start: u32,
+        offset: u32,
         limit: u32,
     ) -> Result<Vec<Subscription>, Error> {
+        if limit > MAX_PAGE_SIZE {
+            return Err(Error::PageTooLarge);
+        }
         let mut out = Vec::new(env);
         let ids = storage::read_index(env, key);
         let len = ids.len();
-        if start >= len || limit == 0 {
+        if offset >= len || limit == 0 {
             return Ok(out);
         }
-        let end = start.saturating_add(limit).min(len);
-        for i in start..end {
+        let end = offset.saturating_add(limit).min(len);
+        for i in offset..end {
             out.push_back(storage::read_sub(env, ids.get_unchecked(i))?);
         }
         Ok(out)
