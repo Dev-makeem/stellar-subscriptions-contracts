@@ -57,8 +57,7 @@ are never renumbered.
 | `resume(subscriber, subscription_id)` | **subscriber** | |
 | `merchant_end(merchant, subscription_id)` | **merchant** | Final. Mirrors `cancel`, initiated by the merchant. |
 | `refresh_allowance(subscriber, token) -> i128` | **subscriber** | Re-approves the outstanding cap with a fresh expiry. |
-| `get_subscription`, `get_subscription_by_id`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. `get_subscription_by_id` is an alias of `get_subscription`. |
-| `get_subscription`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry` | none | Views. |
+| `get_subscription_by_id`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. |
 
 ### `get_subscription_summary`
 
@@ -84,7 +83,7 @@ amounts, ledgers, plan id) the caller does not need.
 that party's index holds more than `MAX_LIST_SIZE` (200) subscriptions,
 instead of attempting to load and return an unbounded list. See
 `SECURITY.md` for the full resource-exhaustion discussion.
-| `get_subscription`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_by_plan`, `get_by_plan_page`, `count_by_plan`, `get_plan_contract`, `get_registry` | none | Views. |
+| `get_subscription_by_id`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_by_plan`, `get_by_plan_page`, `count_by_plan`, `get_plan_contract`, `get_registry` | none | Views. |
 
 The admin **cannot** charge, cancel, pause or resume anything, and cannot
 change a link once set.
@@ -295,10 +294,11 @@ A rejected call emits nothing.
 | 24 | `AlreadyConfigured` | A link was already set, or a subscription already exists. |
 | 25 | `PlanContractNotSet` | Non-zero `plan_id` with no plan contract linked. |
 | 26 | `RegistryUpdateFailed` | |
-| 27 | `SubscriptionExpired` | `now > expires_at`. |
+| 27 | `BatchTooLarge` | A batch operation exceeded its maximum size. |
 | 28 | `SubscriptionMerchantEnded` | The merchant ended the subscription. |
-| 27 | `SubscriptionExpired` | `now >= expires_at`. No state changed. |
-| 28 | `InvalidExpiry` | `expires_at <= current ledger` in `subscribe_until`. |
+| 29 | `ListTooLarge` | A list view would return more than `MAX_LIST_SIZE` entries. |
+| 30 | `SubscriptionExpired` | `now > expires_at`. No state changed. |
+| 31 | `InvalidExpiry` | `expires_at <= current ledger` in `subscribe_until`. |
 
 Codes are append-only.
 
