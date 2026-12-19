@@ -153,7 +153,8 @@ pub fn push_index(env: &Env, key: DataKey, id: u64) {
 ///
 /// Rebuilds the vector without the matching element and writes it back. If the
 /// id is not present the index is left unchanged (aside from the TTL bump from
-/// the read). Used by `cancel` to drop an id from `DataKey::ByPlan(plan_id)`.
+/// the read). Used by `cancel`, `charge` exhaustion and `merchant_end` to drop
+/// an id from `DataKey::ByPlan(plan_id)`.
 pub fn remove_index_value(env: &Env, key: &DataKey, id: u64) {
     let ids = read_index(env, key);
     let mut kept: Vec<u64> = Vec::new(env);
