@@ -9,6 +9,20 @@
 /// (86 400 s / 5 s = 17 280).
 pub const DAY_IN_LEDGERS: u32 = 17_280;
 
+/// Ledgers an instance-storage extension adds: 30 days. A deployment whose
+/// subscriptions bill monthly may see no call for weeks, so every contract
+/// uses the same value.
+pub const INSTANCE_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
+
+/// Instance TTL is re-extended once it falls below this many ledgers.
+pub const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
+/// Ledgers a persistent-entry extension adds: 30 days.
+pub const PERSISTENT_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
+
+/// Persistent TTL is re-extended once it falls below this many ledgers.
+pub const PERSISTENT_LIFETIME_THRESHOLD: u32 = PERSISTENT_BUMP_AMOUNT - DAY_IN_LEDGERS;
+
 #[cfg(test)]
 mod tests {
     use super::DAY_IN_LEDGERS;
