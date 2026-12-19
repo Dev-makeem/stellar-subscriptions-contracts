@@ -9,11 +9,7 @@ use soroban_sdk::{
     contract, contractimpl, symbol_short, testutils::Address as _, token, Address, Env, String,
 };
 
-use crate::{
-    contract::{SubscriptionContract, SubscriptionContractClient},
-    error::ContractError,
-    types::{Interval, SubscriptionStatus},
-};
+use crate::{Error, SubStatus, SubscriptionContract, SubscriptionContractClient};
 
 /// Minimal merchant contract used to exercise contract-account merchants.
 /// It forwards `charge` calls to the subscription contract so we can verify
@@ -92,7 +88,7 @@ fn charge_by_contract_merchant_succeeds() {
     assert_eq!(charged, 100);
 
     let sub = subscription_client.get_subscription(&subscriber, &plan_id).unwrap();
-    assert_eq!(sub.status, SubscriptionStatus::Active);
+    assert_eq!(sub.status, SubStatus::Active);
 }
 
 #[test]
@@ -124,5 +120,5 @@ fn charge_by_third_party_for_contract_merchant_fails() {
 
     // A third party cannot charge on behalf of the merchant contract.
     let result = subscription_client.try_charge(&subscriber, &third_party);
-    assert_eq!(result, Err(Ok(ContractError::Unauthorized)));
+    assert_eq!(result, Err(Ok(Error::Unauthorized)));
 }
