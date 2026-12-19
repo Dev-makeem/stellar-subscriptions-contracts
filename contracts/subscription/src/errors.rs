@@ -69,4 +69,6 @@ pub enum Error {
     SubscriptionExpired = 30,
     /// `expires_at` must be zero (no expiry) or in the future.
     InvalidExpiry = 31,
+    /// A batch contained the same subscription id more than once.
+    DuplicateSubscriptionId = 32,
 }
