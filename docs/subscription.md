@@ -57,6 +57,9 @@ are never renumbered.
 | `resume(subscriber, subscription_id)` | **subscriber** | |
 | `merchant_end(merchant, subscription_id)` | **merchant** | Final. Mirrors `cancel`, initiated by the merchant. |
 | `refresh_allowance(subscriber, token) -> i128` | **subscriber** | Re-approves the outstanding cap with a fresh expiry. |
+| `get_subscription`, `get_subscription_by_id`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. `get_subscription_by_id` is an alias of `get_subscription`. |
+| `get_subscription`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry` | none | Views. |
+| `due_for_merchant(merchant, start, limit) -> (Vec<u64>, Option<u32>)` | none | View. Ids of the merchant's subscriptions that `is_chargeable` reports due, scanning at most `MAX_SCAN` index entries per call; resume from the returned position until it is `None`. `limit` is clamped to `MAX_PAGE_LIMIT`. |
 | `get_subscription_by_id`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. |
 
 ### `get_subscription_summary`
