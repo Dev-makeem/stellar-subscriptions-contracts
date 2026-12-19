@@ -69,4 +69,8 @@ pub enum Error {
     SubscriptionExpired = 30,
     /// `expires_at` must be zero (no expiry) or in the future.
     InvalidExpiry = 31,
+    /// A page `limit` exceeded `MAX_PAGE_SIZE`.
+    PageTooLarge = 32,
+    /// A batch contained the same subscription id more than once.
+    DuplicateSubscriptionId = 32,
 }
