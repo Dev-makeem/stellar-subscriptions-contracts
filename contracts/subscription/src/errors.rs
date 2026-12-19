@@ -71,4 +71,6 @@ pub enum Error {
     InvalidExpiry = 31,
     /// A page `limit` exceeded `MAX_PAGE_SIZE`.
     PageTooLarge = 32,
+    /// A batch contained the same subscription id more than once.
+    DuplicateSubscriptionId = 32,
 }

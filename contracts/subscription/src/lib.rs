@@ -22,6 +22,13 @@ use storage::DataKey;
 
 /// Most subscriptions one `batch_charge` call may charge, so a batch stays
 /// within the per-transaction write budget.
+///
+/// Instruction-cost margin: a full batch of `MAX_BATCH` charges with both the
+/// plan and registry contracts linked (the worst case, since every charge
+/// calls the registry and rewrites its status index) is measured by the
+/// `batch_charge` instruction-cost test in `test.rs`. That test asserts the
+/// measured instruction count stays under the Soroban per-transaction budget,
+/// so raising `MAX_BATCH` without re-measuring will fail it.
 pub const MAX_BATCH: u32 = 20;
 
 /// Most entries `get_by_subscriber` / `get_by_merchant` may return in one
@@ -421,15 +428,17 @@ impl SubscriptionContract {
     /// the error is returned immediately and the entire transaction is rolled
     /// back — no subscription is charged and no funds move.
     ///
-    /// A repeated id demonstrates this clearly: the first occurrence charges
-    /// and advances `next_charge_ledger`; the second then fails with
-    /// [`Error::IntervalNotElapsed`], rolling back both. At most [`MAX_BATCH`]
-    /// ids are accepted; passing more returns [`Error::BatchTooLarge`] before
-    /// any charge is attempted. Exactly [`MAX_BATCH`] ids is valid.
+    /// A repeated id is rejected up front with
+    /// [`Error::DuplicateSubscriptionId`], before any charge is attempted, so
+    /// a malformed batch never fails partway through with
+    /// [`Error::IntervalNotElapsed`]. At most [`MAX_BATCH`] ids are accepted;
+    /// passing more returns [`Error::BatchTooLarge`] before any charge is
+    /// attempted. Exactly [`MAX_BATCH`] ids is valid.
     pub fn batch_charge(env: Env, merchant: Address, ids: Vec<u64>) -> Result<(), Error> {
         if ids.len() > MAX_BATCH {
             return Err(Error::BatchTooLarge);
         }
+        Self::reject_duplicate_ids(&ids)?;
         for id in ids.iter() {
             Self::charge(env.clone(), merchant.clone(), id)?;
         }
@@ -443,7 +452,9 @@ impl SubscriptionContract {
     /// failed charge records its error in the returned vector and does not
     /// roll back the others. The result vector is positionally aligned with
     /// `ids`. At most `MAX_BATCH` ids are accepted; a larger batch returns a
-    /// single `Err(BatchTooLarge)` and charges nothing.
+    /// single `Err(BatchTooLarge)` and charges nothing. A repeated id is
+    /// rejected up front the same way, with a single
+    /// `Err(DuplicateSubscriptionId)` and no charges.
     #[must_use]
     pub fn batch_charge_soft(
         env: Env,
@@ -453,6 +464,10 @@ impl SubscriptionContract {
         let mut results = Vec::new(&env);
         if ids.len() > MAX_BATCH {
             results.push_back(Err(Error::BatchTooLarge));
+            return results;
+        }
+        if Self::reject_duplicate_ids(&ids).is_err() {
+            results.push_back(Err(Error::DuplicateSubscriptionId));
             return results;
         }
         for id in ids.iter() {
@@ -880,6 +895,22 @@ impl SubscriptionContract {
     }
 
     // ---- internal helpers ----
+
+    /// Reject a batch that names the same subscription id more than once.
+    /// Checked before any charge so a malformed batch fails with a clear
+    /// error instead of partway through with `IntervalNotElapsed`.
+    fn reject_duplicate_ids(ids: &Vec<u64>) -> Result<(), Error> {
+        let len = ids.len();
+        for i in 0..len {
+            let id = ids.get_unchecked(i);
+            for j in (i + 1)..len {
+                if ids.get_unchecked(j) == id {
+                    return Err(Error::DuplicateSubscriptionId);
+                }
+            }
+        }
+        Ok(())
+    }
 
     fn require_admin(env: &Env, admin: &Address) -> Result<(), Error> {
         let stored = storage::read_admin(env)?;
